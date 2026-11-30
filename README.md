@@ -34,6 +34,8 @@ No status run yet. The weekly workflow fills this table.
 
 ## How to run
 
+Local checks in one command (one PASS/FAIL line per step): `python tools/ci_local.py`.
+
 Single-script repros, headless, from the repo root:
 
 ```bash
