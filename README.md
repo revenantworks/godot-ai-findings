@@ -15,9 +15,9 @@ means a search found nothing, not that no report exists.
 | 2 | `"%.6f" % x` misrounds on Windows | 4.7.2 | AI-run, Windows and Linux | 125468 (closed, not planned) |
 | 3 | A new `class_name` is unknown to `-s` until `--import` | 4.7.2 | AI-run, Linux | None open (editor case: 92054, closed) |
 | 4 | A script whose base failed to compile still runs, then crashes | 4.7.2 | AI-run, Linux | 124160 |
-| 5 | Windows `DirAccess.rename` deletes the target before the move | 4.7.2 | Unverified on Windows | 118858 |
-| 6 | ConfigFile parse errors name the line before the bad one | 4.7.2 | AI-run, Linux | None found |
-| 7 | A Control stops shrinking to its minimum once `position` is set | 4.7.2 | AI-run, Linux | None found |
+| 5 | Windows `DirAccess.rename` deletes the target before the move | 4.7.2 | AI-run, Windows and Linux | 118858 |
+| 6 | ConfigFile parse errors name the line before the bad one | 4.7.2 | AI-run, Windows and Linux | None found |
+| 7 | A Control stops shrinking to its minimum once `position` is set | 4.7.2 | AI-run, Windows and Linux | None found |
 | 8 | TileSet tile inspector is blank on the 4.6 branch | 4.6 tip `3b853ac6f` | Human-checked | 125035 |
 | 9 | Configure Snap resets Primary Line Every on Tab | 4.8-beta2, 4.8-beta3 | AI-run, Windows | 125030 |
 | 10 | `sin`, `cos`, `atan2` differ in the last bit, Windows vs Linux | 4.7.2 | Unverified, no repro | None found |
@@ -73,7 +73,7 @@ python tools/run_findings.py local --godot path/to/godot --out results.md
 | `e751f17fc7075fc0` | -124.12155149999999537... | -124.121551 | -124.121552 |
 | `e7a8a3e36ac028c0` | -12.37581549999999985... | -12.375815 | -12.375816 |
 
-- **Status:** AI-run 2026-10-18. Expected values re-checked with Python 2026-11-14. Windows output not re-run since. Cause not found.
+- **Status:** AI-run 2026-10-18. Expected values re-checked with Python 2026-11-14. Windows and Linux re-run 2026-12-03 with the same count. Cause not found.
 - **Godot issue:** 125468 (closed as not planned, 2026-11-14).
 
 ### 3. A new `class_name` is unknown to a headless `-s` run until `--import`
@@ -96,29 +96,29 @@ python tools/run_findings.py local --godot path/to/godot --out results.md
 
 ### 5. On Windows, `DirAccess.rename` deletes an existing target before it moves the file
 
-- **Godot / OS:** 4.7.2, Windows (by source); Linux control.
+- **Godot / OS:** 4.7.2 official, Windows 11; Linux x86_64 as the control.
 - **Repro:** [`repros/rename_replace.gd`](repros/rename_replace.gd). It holds the source file open so the move fails.
 - **Expected:** when the rename fails, the old target file is still there.
-- **Actual (from source, not run):** `drivers/windows/dir_access_windows.cpp` removes the target, then calls `MoveFileW`; if the move fails, the target is gone. The repro should print `RESULT LOST_TARGET` on Windows. Linux prints `RESULT REPLACED`.
-- **Status:** Unverified on Windows. Linux control AI-run 2026-11-10.
+- **Actual:** `drivers/windows/dir_access_windows.cpp` removes the target, then calls `MoveFileW`; if the move fails, the target is gone. The repro prints `RESULT LOST_TARGET` on Windows and `RESULT REPLACED` on Linux.
+- **Status:** AI-run 2026-12-03 on Windows and Linux.
 - **Godot issue:** 118858 (PR 118933 open).
 
 ### 6. ConfigFile parse errors name the line before the bad one
 
-- **Godot / OS:** 4.7.2 official, Linux x86_64, headless.
+- **Godot / OS:** 4.7.2 official, Windows 11 and Linux x86_64, headless (same output on both).
 - **Repro:** [`repros/configfile_line.gd`](repros/configfile_line.gd).
 - **Expected:** a bad line on line 4 is reported as line 4, as a `.tres` with the same line is.
 - **Actual:** bad lines on 1, 2, 4 and 6 are reported as `:0:`, `:1:`, `:3:` and `:5:`. The counter in `core/io/config_file.cpp` starts at 0.
-- **Status:** AI-run 2026-11-10. Windows not run.
+- **Status:** AI-run 2026-12-03 on Windows and Linux.
 - **Godot issue:** none found.
 
 ### 7. A Control stops shrinking to its minimum once `position` is set
 
-- **Godot / OS:** 4.7.2 official, Linux x86_64, headless.
+- **Godot / OS:** 4.7.2 official, Windows 11 and Linux x86_64, headless (same output on both).
 - **Repro:** [`repros/control_position_bake.gd`](repros/control_position_bake.gd). Case A is the control.
 - **Expected:** a Control outside any Container shrinks back when its minimum size drops, as it does when `position` is never written (case A).
 - **Actual:** after `position` is set while stretched, the stretched size sticks: 200 px tall with a 50 px minimum (`RESULT STUCK`). May be intended.
-- **Status:** AI-run 2026-11-10. Windows not run.
+- **Status:** AI-run 2026-12-03 on Windows and Linux.
 - **Godot issue:** none exact found (nearest: 96932, closed).
 
 ### 8. TileSet tile inspector is blank on the 4.6 branch
