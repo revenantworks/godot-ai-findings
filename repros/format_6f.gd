@@ -1,5 +1,5 @@
 extends SceneTree
-## Probe for finding 3: does "%.6f" % x print the same text on Windows and Linux?
+## Probe for finding 2: does "%.6f" % x print the same text on Windows and Linux?
 ## Run on both platforms and diff the outputs:
 ##   godot --headless --path repros -s format_6f.gd > out-<os>.txt
 ## Deterministic: fixed seed, values in the range a game position takes.
