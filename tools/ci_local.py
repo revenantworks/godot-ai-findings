@@ -20,7 +20,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 from pathlib import Path
@@ -222,7 +221,8 @@ def ruff():
 
 
 STEPS = [
-    Step("checks", "tools unit tests", lambda: py("-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py") and None),
+    Step("checks", "tools unit tests",
+         lambda: py("-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py") and None),
     Step("checks", "repro helper tests (pytest)", repro_tests),
     Step("checks", "PII scan of tracked files", pii_scan),
     Step("checks", "ruff", ruff),

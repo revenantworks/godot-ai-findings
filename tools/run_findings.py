@@ -207,7 +207,8 @@ def check_configfile(output: str) -> tuple[str, str]:
         return ERROR, "no ConfigFile parse error lines"
     off = sorted(line for line, said in reported.items() if said != line)
     if off:
-        return FAIL, f"wrong line for {len(off)} of {len(reported)} cases (bad line {off[0]} reported as {reported[off[0]]})"
+        return FAIL, (f"wrong line for {len(off)} of {len(reported)} cases "
+                      f"(bad line {off[0]} reported as {reported[off[0]]})")
     return PASS, f"all {len(reported)} cases name the right line"
 
 
@@ -331,7 +332,8 @@ def build_table(rows: list[Finding], results: dict[str, dict], build: str, date:
 # --- PII scan ---------------------------------------------------------------------------------
 
 PII_RULES = {
-    "email": re.compile(r"[A-Za-z0-9._%+-]+@(?![A-Za-z0-9.-]*noreply\.github\.com)[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]"),
+    "email": re.compile(r"[A-Za-z0-9._%+-]+@(?![A-Za-z0-9.-]*noreply\.github\.com)"
+                        r"[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]"),
     "windows user folder": re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+(?!<user>)[^\\/\s\"'<>]+", re.IGNORECASE),
     "unix home folder": re.compile(r"(?<![\w.])/(?:home|Users)/(?!runner\b)[a-z][\w.-]+", re.IGNORECASE),
     "local drive path": re.compile(r"(?<![\w])[D-Zd-z]:\\[A-Za-z]"),

@@ -154,7 +154,8 @@ class ScanAndResultsTests(unittest.TestCase):
     def test_pii_rules(self):
         at = "@"
         self.assertEqual(rf.pii_hits("mail someone" + at + "example.com"), {"email": 1})
-        self.assertEqual(rf.pii_hits("bot 41898282+github-actions[bot]" + at + "users.noreply.github.com"), {})
+        bot = "bot 41898282+github-actions[bot]" + at + "users.noreply.github.com"
+        self.assertEqual(rf.pii_hits(bot), {})
         self.assertEqual(rf.pii_hits("C:" + "\\Users\\someone\\x"), {"windows user folder": 1})
         self.assertEqual(rf.pii_hits("C:" + "\\Users\\<user>\\x"), {})
         self.assertEqual(rf.pii_hits("/" + "home/someone/x"), {"unix home folder": 1})
@@ -164,8 +165,10 @@ class ScanAndResultsTests(unittest.TestCase):
     def test_results_merge(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp) / "a.json", Path(tmp) / "b.json"
-            a.write_text(json.dumps({"build": "4.8-stable", "results": [{"finding": "1", "verdict": "PASS"}]}))
-            b.write_text(json.dumps({"build": "4.8-stable", "results": [{"finding": "5", "verdict": "FAIL"}]}))
+            a.write_text(
+                json.dumps({"build": "4.8-stable", "results": [{"finding": "1", "verdict": "PASS"}]}))
+            b.write_text(
+                json.dumps({"build": "4.8-stable", "results": [{"finding": "5", "verdict": "FAIL"}]}))
             merged, build = rf._load_results([str(a), str(b)])
         self.assertEqual((sorted(merged), build), (["1", "5"], "4.8-stable"))
 
