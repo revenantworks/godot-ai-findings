@@ -24,7 +24,6 @@ CSV = (
 
 # Recorded `gh ... --json` answers, keyed by the command's first three words.
 GH_FIXTURES = {
-    ("api", "repos/godotengine/godot-builds/releases/latest", "--jq"): "4.8-stable\n",
     ("issue", "view", "123700"): '{"state":"OPEN","stateReason":""}',
     ("issue", "view", "124516"): '{"state":"CLOSED","stateReason":"COMPLETED"}',
     ("issue", "view", "118858"): '{"state":"OPEN","stateReason":""}',
@@ -41,11 +40,11 @@ def fake_gh(args):
 
 
 class CsvTests(unittest.TestCase):
-    def test_round_trip(self):
+    def test_load(self):
         rows = rf.load_findings(CSV)
         self.assertEqual(rows[0].issues, ["123700", "124516"])
         self.assertEqual(rows[0].prs, ["123839"])
-        self.assertEqual(rf.dump_findings(rows), CSV)
+        self.assertEqual((rows[0].build, rows[2].build, rows[3].check), ("4.7.2-stable", "", "not_tracked"))
 
     def test_repo_csv_loads(self):
         rows = rf.load_findings(rf.FINDINGS_CSV.read_text(encoding="utf-8"))
@@ -56,24 +55,6 @@ class CsvTests(unittest.TestCase):
             if r.runner != "none":
                 self.assertIn(r.check, rf.CHECKS)
                 self.assertTrue((rf.ROOT / r.repro).exists(), r.repro)
-
-
-class VersionTests(unittest.TestCase):
-    def test_order(self):
-        tags = ["4.8-stable", "4.7.2-stable", "4.8-beta3", "4.8-rc1", "4.7-stable", "4.10-stable"]
-        self.assertEqual(sorted(tags, key=rf.version_key),
-                         ["4.7-stable", "4.7.2-stable", "4.8-beta3", "4.8-rc1", "4.8-stable", "4.10-stable"])
-
-    def test_newer(self):
-        rows = rf.load_findings(CSV)
-        self.assertEqual(rf.recorded_build(rows), "4.7.2-stable")
-        self.assertTrue(rf.is_newer(rf.latest_release(fake_gh), "4.7.2-stable"))
-        self.assertFalse(rf.is_newer("4.7.2-stable", "4.7.2-stable"))
-        self.assertTrue(rf.is_newer("4.7.2-stable", None))
-
-    def test_bad_tag(self):
-        with self.assertRaises(ValueError):
-            rf.version_key("latest")
 
 
 class DownloadTests(unittest.TestCase):
@@ -152,7 +133,7 @@ class CheckTests(unittest.TestCase):
 
 
 class TableTests(unittest.TestCase):
-    def test_table_and_markers(self):
+    def test_table(self):
         rows = rf.load_findings(CSV)
         results = {"1": {"finding": "1", "verdict": rf.FAIL, "detail": "9873 of 20000 differ"}}
         table = rf.build_table(rows, results, "4.8-stable", "2026-11-16", gh=fake_gh)
@@ -162,12 +143,6 @@ class TableTests(unittest.TestCase):
         self.assertIn("| 8 | Tile inspector | None | Not run (issue state only) | "
                       "issue 125035 closed, not planned |", table)
         self.assertIn("| 10 | Trig | None | Not tracked | Not tracked |", table)
-        readme = f"# Title\n\nintro\n\n{rf.START}\nold\n{rf.END}\n\n## After\n"
-        new = rf.replace_status(readme, table)
-        self.assertEqual(rf.outside_markers(new), rf.outside_markers(readme))
-        self.assertNotIn("\nold\n", new)
-        with self.assertRaises(ValueError):
-            rf.replace_status("# no markers\n", table)
 
     def test_unreadable_state(self):
         def broken(args):
@@ -175,7 +150,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual(rf.upstream_state("issue", "1", broken), "issue 1 (state unread)")
 
 
-class GuardTests(unittest.TestCase):
+class ScanAndResultsTests(unittest.TestCase):
     def test_pii_rules(self):
         at = "@"
         self.assertEqual(rf.pii_hits("mail someone" + at + "example.com"), {"email": 1})
@@ -185,16 +160,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(rf.pii_hits("/" + "home/someone/x"), {"unix home folder": 1})
         self.assertEqual(rf.pii_hits("V:" + "\\Tools\\x"), {"local drive path": 1})
         self.assertEqual(rf.pii_hits('func f() -> void:\n\t@warning_ignore("x")\n'), {})
-
-    def test_scope(self):
-        readme_old = f"a\n{rf.START}\nold\n{rf.END}\nb\n"
-        readme_new = f"a\n{rf.START}\nnew\n{rf.END}\nb\n"
-        csv_new = CSV.replace("4.7.2-stable", "4.8-stable")
-        old = {"README.md": readme_old, "findings.csv": CSV}
-        ok = {"README.md": readme_new, "findings.csv": csv_new}
-        self.assertEqual(rf.scope_problems(["README.md", "findings.csv"], old, ok), [])
-        bad = {"README.md": readme_new.replace("b\n", "c\n"), "findings.csv": csv_new.replace("118858", "1")}
-        self.assertEqual(len(rf.scope_problems(["README.md", "findings.csv", "x.gd"], old, bad)), 3)
 
     def test_results_merge(self):
         with tempfile.TemporaryDirectory() as tmp:

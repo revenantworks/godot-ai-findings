@@ -22,16 +22,6 @@ means a search found nothing, not that no report exists.
 | 9 | Configure Snap resets Primary Line Every on Tab | 4.8-beta2, 4.8-beta3 | AI-run, Windows | 125030 |
 | 10 | `sin`, `cos`, `atan2` differ in the last bit, Windows vs Linux | 4.7.2 | Unverified, no repro | None found |
 
-## Status
-
-A weekly workflow re-runs the repros on each new stable Godot build from godot-builds
-(findings 1, 3, 4, 6 and 7 on Linux, 2 and 5 on Windows) and reads the linked issue and PR
-states. It rewrites only the table between the markers below. `findings.csv` lists what it runs.
-
-<!-- status:start -->
-No status run yet. The weekly workflow fills this table.
-<!-- status:end -->
-
 ## How to run
 
 Local checks in one command (one PASS/FAIL line per step): `python tools/ci_local.py`.
@@ -51,6 +41,12 @@ python repros/projects/124160-failed-base-still-instantiated/probe/run_repro.py 
 ```
 
 List more Godot binaries after the first to compare builds. Helper tests: `python -m pytest tools repros -q`.
+
+Findings 1 to 7 in one go against a Godot binary you have (`findings.csv` lists what it runs):
+
+```bash
+python tools/run_findings.py local --godot path/to/godot --out results.md
+```
 
 ## Findings
 
@@ -151,3 +147,11 @@ List more Godot binaries after the first to compare builds. Helper tests: `pytho
 - **Actual:** seen in a deterministic game simulation: the last bit differs, also in `Vector2.from_angle`, `angle` and `rotated`. Likely the platform math library, not a Godot bug.
 - **Status:** Unverified.
 - **Godot issue:** none found.
+
+## Security
+
+See [`SECURITY.md`](SECURITY.md). A crash or bug in Godot itself belongs to the Godot project.
+
+## License
+
+Apache License 2.0. See [`LICENSE`](LICENSE). Not affiliated with the Godot Foundation.

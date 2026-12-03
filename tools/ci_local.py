@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Run godot-ai-findings' checks in one local command.
 
-Its only workflow (status.yml) is a weekly run against a new Godot release that rewrites the
-status table; it needs the GitHub API, so it is a SKIP here. What runs: the helper tests the
-README names, the PII scan from the status-update guard and ruff when installed.
+The repo has no hosted workflow. What runs: the helper tests the README names, the PII scan of
+tracked files and ruff when installed. No step starts Godot: the repros are run by hand.
 Usage: python tools/ci_local.py [--list] [--only GROUP ...] [--keep-going]
   --list        print the steps, run nothing
-  --only        run only these groups: checks, hosted
+  --only        run only these groups: checks
   --keep-going  run every step even after a failure (default: stop at the first)
 Prints one PASS, FAIL, SKIP or WARN line per step, then a total. A SKIP is never a pass: the
 total names every skipped step and why. WARN is a report-only step (continue-on-error in CI).
@@ -209,7 +208,6 @@ def repro_tests():
 
 
 def pii_scan():
-    """The PII half of `run_findings.py guard`; its diff-scope half only fits the status update."""
     sys.path.insert(0, str(ROOT / "tools"))
     import run_findings
     found = run_findings.scan_tracked(ROOT)
@@ -226,10 +224,8 @@ def ruff():
 STEPS = [
     Step("checks", "tools unit tests", lambda: py("-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py") and None),
     Step("checks", "repro helper tests (pytest)", repro_tests),
-    Step("checks", "PII scan of tracked files (run_findings guard, scan half)", pii_scan),
+    Step("checks", "PII scan of tracked files", pii_scan),
     Step("checks", "ruff", ruff),
-    Step("hosted", "status.yml (weekly findings run)", skipped(
-        "scheduled; needs the GitHub API and a newer Godot release, and commits the table")),
 ]
 
 
