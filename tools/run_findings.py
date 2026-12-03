@@ -1,28 +1,26 @@
-"""Re-run the findings against an official Godot build and rewrite the README status table.
+"""Re-run the findings against an official Godot build.
 
-    python tools/run_findings.py latest [--github-output FILE]
-    python tools/run_findings.py run --platform linux|windows --findings 1,3 --tag 4.8-stable --out r.json
-    python tools/run_findings.py table --results r1.json r2.json [--readme README.md] [--out FILE]
     python tools/run_findings.py local --godot PATH --out FILE
-    python tools/run_findings.py guard
+    python tools/run_findings.py run --platform linux|windows --findings 1,3 --tag 4.8-stable --out r.json
+    python tools/run_findings.py table --results r1.json r2.json --out FILE
+    python tools/run_findings.py scan
 
-findings.csv lists each finding, its repro, the system that runs it (linux, windows or none),
-the check that reads the repro's output, and the linked upstream issue and PR numbers.
+Nothing here runs on a schedule. findings.csv lists each finding, its repro, the system to run it
+on (linux, windows or none), the check that reads the repro's output, the linked upstream issue and
+PR numbers, and the Godot build the finding names.
+
+`local` runs every finding that has a headless check against a Godot binary already on disk and
+writes a Markdown table to `--out`.
 
 `run` downloads one build from godotengine/godot-builds, checks it against the release's
 SHA512-SUMS.txt, runs each repro headless from a temp copy (user data and editor settings stay in
 that temp folder) and writes one JSON file of verdicts. Each check prints `RESULT PASS` (the bug
 did not show) or `RESULT FAIL` (the bug showed); anything else is an error.
 
-`table` reads the verdicts and the upstream issue and PR states (read-only `gh`), then rewrites
-only the README lines between the status markers, or writes the table to `--out` instead.
-`--record-build` also stores the build tag in findings.csv, which `latest` compares against.
+`table` turns those JSON files into the same Markdown table, with the upstream issue and PR states
+(read-only `gh`).
 
-`local` is the same run against a Godot binary already on disk, with every finding that has a
-repro, and writes the table to `--out`; it never touches the README.
-
-`guard` refuses a change that is more than a status update: tracked files must pass the PII scan,
-and the diff may touch only the README status table and the build column of findings.csv.
+`scan` looks for personal data (email addresses, home folders, local drive paths) in tracked files.
 """
 from __future__ import annotations
 
@@ -47,16 +45,12 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 FINDINGS_CSV = ROOT / "findings.csv"
-README = ROOT / "README.md"
-START = "<!-- status:start -->"
-END = "<!-- status:end -->"
 BUILDS_REPO = "godotengine/godot-builds"
 UPSTREAM_REPO = "godotengine/godot"
 DOWNLOAD = "https://github.com/" + BUILDS_REPO + "/releases/download/{tag}/{asset}"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 TIMEOUT_S = 300
 PASS, FAIL, ERROR = "PASS", "FAIL", "ERROR"
-CSV_FIELDS = ["finding", "title", "repro", "runner", "check", "issues", "prs", "build"]
 
 GhRunner = Callable[[list[str]], str]
 
@@ -85,48 +79,10 @@ def load_findings(text: str) -> list[Finding]:
     return rows
 
 
-def dump_findings(rows: list[Finding]) -> str:
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(CSV_FIELDS)
-    for r in rows:
-        writer.writerow([r.finding, r.title, r.repro, r.runner, r.check, ";".join(r.issues),
-                         ";".join(r.prs), r.build])
-    return out.getvalue()
-
-
-# --- versions --------------------------------------------------------------------------------
-
-STAGES = {"dev": 0, "alpha": 1, "beta": 2, "rc": 3, "stable": 4}
-
-
-def version_key(tag: str) -> tuple:
-    """`4.7.2-stable` -> (4, 7, 2, 4, 0); `4.8-beta3` -> (4, 8, 0, 2, 3)."""
-    match = re.fullmatch(r"(\d+)\.(\d+)(?:\.(\d+))?-([a-z]+?)(\d*)", tag.strip())
-    if not match:
-        raise ValueError(f"not a Godot release tag: {tag!r}")
-    major, minor, patch, stage, n = match.groups()
-    return (int(major), int(minor), int(patch or 0), STAGES.get(stage, -1), int(n or 0))
-
-
-def recorded_build(rows: list[Finding]) -> str | None:
-    builds = [r.build for r in rows if r.build]
-    return max(builds, key=version_key) if builds else None
-
-
-def is_newer(latest: str, recorded: str | None) -> bool:
-    return recorded is None or version_key(latest) > version_key(recorded)
-
-
 def default_gh(args: list[str]) -> str:
     done = subprocess.run(["gh", *args], capture_output=True, text=True, check=True,
                           creationflags=NO_WINDOW)
     return done.stdout
-
-
-def latest_release(gh: GhRunner = default_gh) -> str:
-    """The newest stable release tag of godot-builds (GitHub's "latest" skips pre-releases)."""
-    return gh(["api", f"repos/{BUILDS_REPO}/releases/latest", "--jq", ".tag_name"]).strip()
 
 
 # --- download and SHA-512 --------------------------------------------------------------------
@@ -251,7 +207,8 @@ def check_configfile(output: str) -> tuple[str, str]:
         return ERROR, "no ConfigFile parse error lines"
     off = sorted(line for line, said in reported.items() if said != line)
     if off:
-        return FAIL, f"wrong line for {len(off)} of {len(reported)} cases (bad line {off[0]} reported as {reported[off[0]]})"
+        return FAIL, (f"wrong line for {len(off)} of {len(reported)} cases "
+                      f"(bad line {off[0]} reported as {reported[off[0]]})")
     return PASS, f"all {len(reported)} cases name the right line"
 
 
@@ -350,7 +307,7 @@ RUNNER_TEXT = {"linux": "Linux", "windows": "Windows"}
 def build_table(rows: list[Finding], results: dict[str, dict], build: str, date: str,
                 gh: GhRunner = default_gh, runner_label: dict[str, str] | None = None) -> str:
     labels = runner_label or RUNNER_TEXT
-    lines = [f"Last status run: {date}, Godot {build} (official build). "
+    lines = [f"Run: {date}, Godot {build} (official build). "
              "`Not reproduced` means the repro's check passed on that build; it is not a fix claim.",
              "",
              "| # | Finding | Runner | Result | Upstream |",
@@ -372,17 +329,11 @@ def build_table(rows: list[Finding], results: dict[str, dict], build: str, date:
     return "\n".join(lines) + "\n"
 
 
-def replace_status(readme: str, table: str) -> str:
-    start, end = readme.find(START), readme.find(END)
-    if start < 0 or end < start:
-        raise ValueError("README has no status markers")
-    return readme[:start + len(START)] + "\n" + table + readme[end:]
-
-
-# --- guard: PII scan and diff scope ----------------------------------------------------------
+# --- PII scan ---------------------------------------------------------------------------------
 
 PII_RULES = {
-    "email": re.compile(r"[A-Za-z0-9._%+-]+@(?![A-Za-z0-9.-]*noreply\.github\.com)[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]"),
+    "email": re.compile(r"[A-Za-z0-9._%+-]+@(?![A-Za-z0-9.-]*noreply\.github\.com)"
+                        r"[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]"),
     "windows user folder": re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+(?!<user>)[^\\/\s\"'<>]+", re.IGNORECASE),
     "unix home folder": re.compile(r"(?<![\w.])/(?:home|Users)/(?!runner\b)[a-z][\w.-]+", re.IGNORECASE),
     "local drive path": re.compile(r"(?<![\w])[D-Zd-z]:\\[A-Za-z]"),
@@ -410,51 +361,12 @@ def scan_tracked(root: Path = ROOT) -> dict[str, dict[str, int]]:
     return found
 
 
-def outside_markers(readme: str) -> str:
-    start, end = readme.find(START), readme.find(END)
-    return readme if start < 0 or end < start else readme[:start] + readme[end:]
-
-
-def without_build(csv_text: str) -> str:
-    rows = load_findings(csv_text)
-    for r in rows:
-        r.build = ""
-    return dump_findings(rows)
-
-
-def scope_problems(changed: list[str], old: dict[str, str], new: dict[str, str]) -> list[str]:
-    """Problems with a diff that should touch only the status table and the build column."""
-    problems = [f"{name} may not change" for name in changed if name not in ("README.md", "findings.csv")]
-    if "README.md" in changed and outside_markers(old["README.md"]) != outside_markers(new["README.md"]):
-        problems.append("README.md changed outside the status markers")
-    if "findings.csv" in changed and without_build(old["findings.csv"]) != without_build(new["findings.csv"]):
-        problems.append("findings.csv changed outside the build column")
-    return problems
-
-
-def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True,
-                          creationflags=NO_WINDOW).stdout
-
-
-def guard() -> int:
-    status = 0
+def cmd_scan(_args: argparse.Namespace) -> int:
     found = scan_tracked()
     for name, hits in sorted(found.items()):
         print(f"PII scan: {name}: " + ", ".join(f"{rule} x{n}" for rule, n in hits.items()))
-        status = 1
-    changed = [line for line in _git("diff", "--name-only", "HEAD").splitlines() if line]
-    changed += [line for line in _git("ls-files", "--others", "--exclude-standard").splitlines() if line]
-    in_head = set(_git("ls-tree", "--name-only", "HEAD").splitlines())
-    problems = [f"{n} is new, so this is not a status update" for n in changed if n not in in_head]
-    kept = [n for n in changed if n in in_head]
-    old = {n: _git("show", f"HEAD:{n}") for n in ("README.md", "findings.csv") if n in kept}
-    new = {n: (ROOT / n).read_text(encoding="utf-8") for n in old}
-    for problem in problems + scope_problems(kept, old, new):
-        print(f"diff scope: {problem}")
-        status = 1
-    print("guard: " + ("FAIL" if status else "PASS"))
-    return status
+    print("scan: " + ("FAIL" if found else "PASS"))
+    return 1 if found else 0
 
 
 # --- commands --------------------------------------------------------------------------------
@@ -463,17 +375,6 @@ def _select(rows: list[Finding], ids: str | None, runnable_only: bool = True) ->
     wanted = set(ids.split(",")) if ids else None
     return [r for r in rows if (wanted is None or r.finding in wanted)
             and (not runnable_only or r.check in CHECKS)]
-
-
-def cmd_latest(args: argparse.Namespace) -> int:
-    rows = load_findings(FINDINGS_CSV.read_text(encoding="utf-8"))
-    tag, recorded = latest_release(), recorded_build(rows)
-    newer = is_newer(tag, recorded)
-    print(f"latest {tag}; recorded {recorded}; newer: {str(newer).lower()}")
-    if args.github_output:
-        with open(args.github_output, "a", encoding="utf-8") as out:
-            out.write(f"tag={tag}\nnewer={str(newer).lower()}\n")
-    return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -504,16 +405,7 @@ def cmd_table(args: argparse.Namespace) -> int:
     rows = load_findings(FINDINGS_CSV.read_text(encoding="utf-8"))
     results, build = _load_results(args.results)
     table = build_table(rows, results, build, _today())
-    if args.out:
-        Path(args.out).write_text(table, encoding="utf-8")
-    else:
-        readme = Path(args.readme)
-        readme.write_text(replace_status(readme.read_text(encoding="utf-8"), table), encoding="utf-8")
-    if args.record_build:
-        for r in rows:
-            if r.check in CHECKS:
-                r.build = build
-        FINDINGS_CSV.write_text(dump_findings(rows), encoding="utf-8")
+    Path(args.out).write_text(table, encoding="utf-8")
     return 0
 
 
@@ -521,7 +413,7 @@ def cmd_local(args: argparse.Namespace) -> int:
     rows = load_findings(FINDINGS_CSV.read_text(encoding="utf-8"))
     host = "windows" if os.name == "nt" else "linux"
     results = {f.finding: run_finding(f, args.godot) for f in _select(rows, args.findings)}
-    label = {k: f"{RUNNER_TEXT[host]} (local; CI runs it on {v})" if k != host else f"{v} (local)"
+    label = {k: f"{RUNNER_TEXT[host]} (local; findings.csv lists {v})" if k != host else f"{v} (local)"
              for k, v in RUNNER_TEXT.items()}
     table = build_table(rows, results, godot_version(args.godot), _today(), runner_label=label)
     Path(args.out).write_text(table, encoding="utf-8")
@@ -532,9 +424,6 @@ def cmd_local(args: argparse.Namespace) -> int:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("latest")
-    p.add_argument("--github-output")
-    p.set_defaults(func=cmd_latest)
     p = sub.add_parser("run")
     p.add_argument("--platform", choices=["linux", "windows"], required=True)
     p.add_argument("--findings")
@@ -544,17 +433,15 @@ def main(argv: list[str]) -> int:
     p.set_defaults(func=cmd_run)
     p = sub.add_parser("table")
     p.add_argument("--results", nargs="+", required=True)
-    p.add_argument("--readme", default=str(README))
-    p.add_argument("--out")
-    p.add_argument("--record-build", action="store_true")
+    p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_table)
     p = sub.add_parser("local")
     p.add_argument("--godot", required=True)
     p.add_argument("--findings")
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_local)
-    p = sub.add_parser("guard")
-    p.set_defaults(func=lambda _args: guard())
+    p = sub.add_parser("scan")
+    p.set_defaults(func=cmd_scan)
     args = parser.parse_args(argv)
     return args.func(args)
 
